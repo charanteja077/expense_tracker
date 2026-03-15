@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">💰</div>
+    <div class="brand-name">Expense<span>Tracker</span></div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item active">
+      <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
+    </a>
+    <a href="{{ url_for('expenses') }}" class="nav-item">
+      <i class="fa-solid fa-receipt"></i><span>Expenses</span>
+    </a>
+    <a href="{{ url_for('income') }}" class="nav-item">
+      <i class="fa-solid fa-wallet"></i><span>Income</span>
+    </a>
+    <a href="{{ url_for('budgets') }}" class="nav-item">
+      <i class="fa-solid fa-chart-pie"></i><span>Budgets</span>
+    </a>
+    <a href="{{ url_for('reports') }}" class="nav-item">
+      <i class="fa-solid fa-chart-line"></i><span>Reports</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}" class="nav-item"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"  class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<!-- ── Main content ── -->
+<div class="main-wrap">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <button class="menu-toggle" id="menuToggle" onclick="toggleSidebar()">
+      <i class="fa-solid fa-bars"></i>
+    </button>
+    <div class="topbar-title">
+      <h2>Dashboard</h2>
+      <span class="topbar-date" id="todayDate"></span>
+    </div>
+    <div class="topbar-actions">
+      <!-- Month filter -->
+      <select class="filter-select" id="monthFilter" onchange="applyFilter()">
+        <option value="1"  {% if current_month==1  %}selected{% endif %}>January</option>
+        <option value="2"  {% if current_month==2  %}selected{% endif %}>February</option>
+        <option value="3"  {% if current_month==3  %}selected{% endif %}>March</option>
+        <option value="4"  {% if current_month==4  %}selected{% endif %}>April</option>
+        <option value="5"  {% if current_month==5  %}selected{% endif %}>May</option>
+        <option value="6"  {% if current_month==6  %}selected{% endif %}>June</option>
+        <option value="7"  {% if current_month==7  %}selected{% endif %}>July</option>
+        <option value="8"  {% if current_month==8  %}selected{% endif %}>August</option>
+        <option value="9"  {% if current_month==9  %}selected{% endif %}>September</option>
+        <option value="10" {% if current_month==10 %}selected{% endif %}>October</option>
+        <option value="11" {% if current_month==11 %}selected{% endif %}>November</option>
+        <option value="12" {% if current_month==12 %}selected{% endif %}>December</option>
+      </select>
+      <select class="filter-select" id="yearFilter" onchange="applyFilter()">
+        {% for y in years %}
+        <option value="{{ y }}" {% if y==current_year %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+      <!-- Add expense button -->
+      <button class="btn-add" onclick="openModal('addExpenseModal')">
+        <i class="fa-solid fa-plus"></i> Add Expense
+      </button>
+      <!-- Export -->
+      <div class="export-wrap">
+        <button class="btn-export" id="exportBtn" onclick="toggleExport()">
+          <i class="fa-solid fa-download"></i>
+        </button>
+        <div class="export-dropdown" id="exportDropdown">
+          <a href="{{ url_for('export_data', fmt='pdf', month=current_month, year=current_year) }}">
+            <i class="fa-solid fa-file-pdf"></i> Export PDF
+          </a>
+          <a href="{{ url_for('export_data', fmt='excel', month=current_month, year=current_year) }}">
+            <i class="fa-solid fa-file-excel"></i> Export Excel
+          </a>
+        </div>
+      </div>
+      <!-- User avatar -->
+      <div class="user-badge">{{ session.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <!-- Flash messages -->
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category == 'success' else 'circle-exclamation' }}"></i>
+          {{ message }}
+          <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+
+    <!-- ── Summary Cards ── -->
+    <section class="cards-grid">
+
+      <div class="summary-card card-income">
+        <div class="card-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
+        <div class="card-body">
+          <span class="card-label">Total Income</span>
+          <span class="card-value">₹{{ "%.2f"|format(total_income) }}</span>
+          <span class="card-sub">This month</span>
+        </div>
+        <div class="card-glow"></div>
+      </div>
+
+      <div class="summary-card card-expense">
+        <div class="card-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
+        <div class="card-body">
+          <span class="card-label">Total Expenses</span>
+          <span class="card-value">₹{{ "%.2f"|format(total_expenses) }}</span>
+          <span class="card-sub">This month</span>
+        </div>
+        <div class="card-glow"></div>
+      </div>
+
+      <div class="summary-card card-balance">
+        <div class="card-icon"><i class="fa-solid fa-scale-balanced"></i></div>
+        <div class="card-body">
+          <span class="card-label">Net Balance</span>
+          <span class="card-value {% if balance < 0 %}negative{% endif %}">
+            ₹{{ "%.2f"|format(balance) }}
+          </span>
+          <span class="card-sub">Income − Expenses</span>
+        </div>
+        <div class="card-glow"></div>
+      </div>
+
+      <div class="summary-card card-budget">
+        <div class="card-icon"><i class="fa-solid fa-bullseye"></i></div>
+        <div class="card-body">
+          <span class="card-label">Budget Used</span>
+          <span class="card-value">{{ budget_pct }}%</span>
+          <span class="card-sub">of ₹{{ "%.2f"|format(total_budget) }}</span>
+        </div>
+        <div class="budget-ring">
+          <svg viewBox="0 0 36 36">
+            <path class="ring-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+            <path class="ring-fill" stroke-dasharray="{{ budget_pct }}, 100"
+              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+          </svg>
+        </div>
+        <div class="card-glow"></div>
+      </div>
+
+    </section>
+
+    <!-- ── Budget Alerts ── -->
+    {% for alert in budget_alerts %}
+    <div class="budget-alert {{ 'danger' if alert.pct >= 100 else 'warning' }}">
+      <i class="fa-solid fa-{{ 'triangle-exclamation' if alert.pct >= 100 else 'bell' }}"></i>
+      <strong>{{ alert.category }}</strong>:
+      {% if alert.pct >= 100 %}
+        Budget exceeded! Spent ₹{{ "%.2f"|format(alert.spent) }} of ₹{{ "%.2f"|format(alert.limit) }}
+      {% else %}
+        {{ alert.pct }}% used — ₹{{ "%.2f"|format(alert.remaining) }} remaining
+      {% endif %}
+      <button onclick="this.parentElement.remove()" class="alert-close">×</button>
+    </div>
+    {% endfor %}
+
+    <!-- ── Charts Row ── -->
+    <div class="charts-row">
+
+      <!-- Spending trend line chart -->
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <div>
+            <h3 class="chart-title">Spending Trend</h3>
+            <p class="chart-sub">Daily expenses this month</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Category donut chart -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <h3 class="chart-title">By Category</h3>
+            <p class="chart-sub">Expense breakdown</p>
+          </div>
+        </div>
+        <div class="chart-wrap donut-wrap">
+          <canvas id="categoryChart"></canvas>
+        </div>
+        <div class="legend" id="categoryLegend"></div>
+      </div>
+
+    </div>
+
+    <!-- ── Bottom Row: Recent Transactions + Budget Progress ── -->
+    <div class="bottom-row">
+
+      <!-- Recent Transactions -->
+      <div class="table-card">
+        <div class="table-header">
+          <div>
+            <h3 class="chart-title">Recent Transactions</h3>
+            <p class="chart-sub">Latest 10 expenses</p>
+          </div>
+          <!-- Search -->
+          <div class="search-wrap">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="txSearch" placeholder="Search…" oninput="filterTable(this.value)" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="tx-table" id="txTable">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th>Category</th>
+                <th>Date</th>
+                <th>Amount</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in recent_expenses %}
+              <tr class="tx-row" data-search="{{ e.description|lower }} {{ e.category|lower }}">
+                <td>
+                  <div class="tx-desc">
+                    <span class="cat-dot" style="background:{{ category_colors.get(e.category, '#94a3b8') }}"></span>
+                    {{ e.description }}
+                  </div>
+                </td>
+                <td><span class="cat-badge">{{ e.category }}</span></td>
+                <td class="tx-date">{{ e.date.strftime('%d %b %Y') }}</td>
+                <td class="tx-amount">₹{{ "%.2f"|format(e.amount) }}</td>
+                <td class="tx-actions">
+                  <button class="icon-btn edit-btn" onclick="editExpense({{ e.id }}, '{{ e.description }}', {{ e.amount }}, '{{ e.category }}', '{{ e.date.strftime('%Y-%m-%d') }}', '{{ e.notes or '' }}')">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                  <button class="icon-btn delete-btn" onclick="deleteExpense({{ e.id }})">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="empty-row">No expenses this month. Add one!</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="table-footer">
+          <a href="{{ url_for('expenses') }}" class="view-all">View all expenses <i class="fa-solid fa-arrow-right"></i></a>
+        </div>
+      </div>
+
+      <!-- Budget Progress -->
+      <div class="budget-card">
+        <div class="chart-header">
+          <div>
+            <h3 class="chart-title">Budget Progress</h3>
+            <p class="chart-sub">Spending vs limits</p>
+          </div>
+          <a href="{{ url_for('budgets') }}" class="view-all" style="font-size:0.8rem">Manage</a>
+        </div>
+
+        <div class="budget-list">
+          {% for b in budget_progress %}
+          <div class="budget-item">
+            <div class="budget-item-header">
+              <div class="budget-label">
+                <span class="cat-dot" style="background:{{ category_colors.get(b.category, '#94a3b8') }}"></span>
+                {{ b.category }}
+              </div>
+              <div class="budget-amounts">
+                <span class="spent">₹{{ "%.0f"|format(b.spent) }}</span>
+                <span class="limit">/ ₹{{ "%.0f"|format(b.limit) }}</span>
+              </div>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill {{ 'over' if b.pct >= 100 else 'warn' if b.pct >= 80 else '' }}"
+                   style="width: {{ [b.pct, 100]|min }}%"></div>
+            </div>
+            <span class="budget-pct {{ 'over' if b.pct >= 100 else 'warn' if b.pct >= 80 else '' }}">
+              {{ b.pct }}%
+            </span>
+          </div>
+          {% else %}
+          <div class="empty-budgets">
+            <i class="fa-solid fa-chart-pie"></i>
+            <p>No budgets set yet</p>
+            <a href="{{ url_for('budgets') }}" class="text-link">Set budgets →</a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+  </div><!-- /content -->
+</div><!-- /main-wrap -->
+
+<!-- ── Add Expense Modal ── -->
+<div class="modal-overlay" id="addExpenseModal" onclick="closeOnOverlay(event, 'addExpenseModal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add Expense</h3>
+      <button class="modal-close" onclick="closeModal('addExpenseModal')">×</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_expense') }}" class="modal-form">
+      <div class="field-group">
+        <label class="field-label">Description</label>
+        <div class="field-input-wrap">
+          <input class="field-input" type="text" name="description" placeholder="e.g. Grocery shopping" required />
+          <i class="fa-solid fa-pen field-icon"></i>
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="field-group">
+          <label class="field-label">Amount (₹)</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="number" name="amount" step="0.01" min="0.01" placeholder="0.00" required />
+            <i class="fa-solid fa-indian-rupee-sign field-icon"></i>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Date</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="date" name="date" id="expenseDate" required />
+            <i class="fa-solid fa-calendar field-icon"></i>
+          </div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Category</label>
+        <div class="field-input-wrap">
+          <select class="field-input" name="category" required>
+            <option value="" disabled selected>Select category</option>
+            {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+          <i class="fa-solid fa-tag field-icon"></i>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Notes <span style="color:var(--slate-400);font-weight:400">(optional)</span></label>
+        <div class="field-input-wrap">
+          <input class="field-input" type="text" name="notes" placeholder="Any extra details…" />
+          <i class="fa-solid fa-note-sticky field-icon"></i>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">
+        <i class="fa-solid fa-plus" style="margin-right:6px"></i>Add Expense
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Edit Expense Modal ── -->
+<div class="modal-overlay" id="editExpenseModal" onclick="closeOnOverlay(event, 'editExpenseModal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Expense</h3>
+      <button class="modal-close" onclick="closeModal('editExpenseModal')">×</button>
+    </div>
+    <form method="POST" action="{{ url_for('edit_expense') }}" class="modal-form">
+      <input type="hidden" name="expense_id" id="editExpenseId" />
+      <div class="field-group">
+        <label class="field-label">Description</label>
+        <div class="field-input-wrap">
+          <input class="field-input" type="text" name="description" id="editDesc" required />
+          <i class="fa-solid fa-pen field-icon"></i>
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="field-group">
+          <label class="field-label">Amount (₹)</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="number" name="amount" id="editAmount" step="0.01" min="0.01" required />
+            <i class="fa-solid fa-indian-rupee-sign field-icon"></i>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Date</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="date" name="date" id="editDate" required />
+            <i class="fa-solid fa-calendar field-icon"></i>
+          </div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Category</label>
+        <div class="field-input-wrap">
+          <select class="field-input" name="category" id="editCategory" required>
+            {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+          <i class="fa-solid fa-tag field-icon"></i>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Notes</label>
+        <div class="field-input-wrap">
+          <input class="field-input" type="text" name="notes" id="editNotes" />
+          <i class="fa-solid fa-note-sticky field-icon"></i>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">
+        <i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save Changes
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Delete Confirm Modal ── -->
+<div class="modal-overlay" id="deleteModal" onclick="closeOnOverlay(event, 'deleteModal')">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Delete Expense</h3>
+      <button class="modal-close" onclick="closeModal('deleteModal')">×</button>
+    </div>
+    <p style="color:var(--slate-300); margin-bottom:1.5rem; font-size:0.9rem;">
+      Are you sure you want to delete this expense? This action cannot be undone.
+    </p>
+    <form method="POST" action="{{ url_for('delete_expense') }}">
+      <input type="hidden" name="expense_id" id="deleteExpenseId" />
+      <div style="display:flex; gap:12px;">
+        <button type="button" class="btn-ghost" style="flex:1; margin:0" onclick="closeModal('deleteModal')">Cancel</button>
+        <button type="submit" class="btn-primary" style="flex:1; background:linear-gradient(135deg,#f87171,#ef4444); box-shadow:0 4px 20px rgba(248,113,113,0.3)">
+          <i class="fa-solid fa-trash" style="margin-right:6px"></i>Delete
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── Chart data from Flask ── -->
+<script>
+  // Trend chart data
+  const trendLabels = {{ trend_labels | tojson }};
+  const trendData   = {{ trend_data   | tojson }};
+
+  // Category chart data
+  const catLabels = {{ cat_labels | tojson }};
+  const catData   = {{ cat_data   | tojson }};
+  const catColors = {{ cat_colors | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item active">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item ">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item ">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item ">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>

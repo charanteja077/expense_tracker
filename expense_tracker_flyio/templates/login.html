@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="bg-mesh"></div>
+
+  <div class="auth-wrapper">
+    <div class="auth-card">
+
+      <!-- Brand -->
+      <div class="brand">
+        <div class="brand-icon">💰</div>
+        <div class="brand-name">Expense<span>Tracker</span></div>
+      </div>
+
+      <!-- Flash messages -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">
+            <i class="fa-solid fa-{{ 'circle-check' if category == 'success' else 'circle-exclamation' }}"></i>
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endwith %}
+
+      <h1 class="page-title">Welcome back</h1>
+      <p class="page-subtitle">Sign in to manage your finances</p>
+
+      <!-- Form -->
+      <form method="POST" action="{{ url_for('login') }}" novalidate>
+        {{ form.hidden_tag() if form else '' }}
+
+        <div class="field-group">
+          <label class="field-label" for="username">Username</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="text"
+              id="username"
+              name="username"
+              placeholder="your_username"
+              autocomplete="username"
+              required
+            />
+            <i class="fa-solid fa-user field-icon"></i>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="password">Password</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="password"
+              id="password"
+              name="password"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+            <i class="fa-solid fa-lock field-icon"></i>
+            <button type="button" class="toggle-password" onclick="togglePwd('password', this)" aria-label="Toggle password">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+          <a href="{{ url_for('forgot_password') }}" class="forgot-link">Forgot Password?</a>
+        </div>
+
+        <button type="submit" class="btn-primary">
+          Sign In <i class="fa-solid fa-arrow-right" style="margin-left:6px"></i>
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Don't have an account? <a href="{{ url_for('register') }}" class="text-link">Create one</a>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    function togglePwd(id, btn) {
+      const input = document.getElementById(id);
+      const icon  = btn.querySelector('i');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fa-solid fa-eye-slash';
+      } else {
+        input.type = 'password';
+        icon.className = 'fa-solid fa-eye';
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="bg-mesh"></div>
+
+  <div class="auth-wrapper">
+    <div class="auth-card">
+
+      <!-- Brand -->
+      <div class="brand">
+        <div class="brand-icon">💰</div>
+        <div class="brand-name">Expense<span>Tracker</span></div>
+      </div>
+
+      <!-- Flash messages -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">
+            <i class="fa-solid fa-{{ 'circle-check' if category == 'success' else 'circle-exclamation' }}"></i>
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endwith %}
+
+      <h1 class="page-title">Create account</h1>
+      <p class="page-subtitle">Start tracking your expenses today</p>
+
+      <form method="POST" action="{{ url_for('register') }}" novalidate id="registerForm">
+
+        <!-- Username -->
+        <div class="field-group">
+          <label class="field-label" for="username">Username</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="text"
+              id="username"
+              name="username"
+              placeholder="your_username"
+              autocomplete="username"
+              required
+              oninput="checkUsername(this.value)"
+            />
+            <i class="fa-solid fa-user field-icon"></i>
+          </div>
+          <div id="usernameMsg" style="font-size:0.78rem; margin-top:5px; min-height:18px;"></div>
+        </div>
+
+        <!-- Email -->
+        <div class="field-group">
+          <label class="field-label" for="email">Email Address</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="email"
+              id="email"
+              name="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+              required
+              oninput="checkEmail(this.value)"
+            />
+            <i class="fa-solid fa-envelope field-icon"></i>
+          </div>
+          <div id="emailMsg" style="font-size:0.78rem; margin-top:5px; min-height:18px;"></div>
+        </div>
+
+        <!-- Password -->
+        <div class="field-group">
+          <label class="field-label" for="password">Password</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="password"
+              id="password"
+              name="password"
+              placeholder="Min. 8 characters"
+              autocomplete="new-password"
+              required
+              oninput="checkStrength(this.value)"
+            />
+            <i class="fa-solid fa-lock field-icon"></i>
+            <button type="button" class="toggle-password" onclick="togglePwd('password', this)" aria-label="Toggle password">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+          <div class="strength-bar">
+            <div class="strength-fill" id="strengthFill"></div>
+          </div>
+          <div class="strength-text" id="strengthText"></div>
+        </div>
+
+        <!-- Confirm Password -->
+        <div class="field-group">
+          <label class="field-label" for="confirm_password">Confirm Password</label>
+          <div class="field-input-wrap">
+            <input
+              class="field-input"
+              type="password"
+              id="confirm_password"
+              name="confirm_password"
+              placeholder="Repeat your password"
+              autocomplete="new-password"
+              required
+              oninput="checkMatch()"
+            />
+            <i class="fa-solid fa-lock-open field-icon"></i>
+            <button type="button" class="toggle-password" onclick="togglePwd('confirm_password', this)" aria-label="Toggle confirm password">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+          <div id="matchMsg" style="font-size:0.78rem; margin-top:5px; min-height:18px;"></div>
+        </div>
+
+        <!-- Password requirements -->
+        <div style="margin-bottom:1.5rem; padding:14px; background:rgba(5,13,26,0.4); border-radius:10px; border:1px solid rgba(52,211,153,0.08);">
+          <p style="font-size:0.75rem; color:var(--slate-400); margin-bottom:8px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">Password requirements</p>
+          <div id="req-length" class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i> <span style="font-size:0.8rem; color:var(--slate-400)">At least 8 characters</span></div>
+          <div id="req-upper"  class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i> <span style="font-size:0.8rem; color:var(--slate-400)">One uppercase letter</span></div>
+          <div id="req-number" class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i> <span style="font-size:0.8rem; color:var(--slate-400)">One number</span></div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="registerBtn">
+          <span id="btnText"><i class="fa-solid fa-user-plus" style="margin-right:6px"></i>Create Account</span>
+          <span id="btnLoading" style="display:none"><i class="fa-solid fa-spinner fa-spin" style="margin-right:6px"></i>Creating…</span>
+        </button>
+
+      </form>
+
+      <div class="divider">or</div>
+
+      <div class="auth-footer">
+        Already have an account? <a href="{{ url_for('login') }}" class="text-link">Sign in</a>
+      </div>
+
+    </div>
+  </div>
+
+  <style>
+    .req-item { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+    .req-item.pass .req-icon { color: var(--emerald-400) !important; }
+    .req-item.pass span      { color: var(--emerald-400) !important; }
+  </style>
+
+  <script>
+    function togglePwd(id, btn) {
+      const input = document.getElementById(id);
+      const icon  = btn.querySelector('i');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fa-solid fa-eye-slash';
+      } else {
+        input.type = 'password';
+        icon.className = 'fa-solid fa-eye';
+      }
+    }
+
+    function checkUsername(val) {
+      const msg = document.getElementById('usernameMsg');
+      if (!val) { msg.textContent = ''; return; }
+      if (val.length < 3) {
+        msg.innerHTML = '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> At least 3 characters required</span>';
+      } else if (/\s/.test(val)) {
+        msg.innerHTML = '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> No spaces allowed</span>';
+      } else {
+        msg.innerHTML = '<span style="color:var(--emerald-400)"><i class="fa-solid fa-check"></i> Looks good</span>';
+      }
+    }
+
+    function checkEmail(val) {
+      const msg = document.getElementById('emailMsg');
+      if (!val) { msg.textContent = ''; return; }
+      const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+      if (valid) {
+        msg.innerHTML = '<span style="color:var(--emerald-400)"><i class="fa-solid fa-check"></i> Valid email</span>';
+      } else {
+        msg.innerHTML = '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Enter a valid email</span>';
+      }
+    }
+
+    function checkReq(id, passes) {
+      const el   = document.getElementById(id);
+      const icon = el.querySelector('.req-icon');
+      if (passes) {
+        el.classList.add('pass');
+        icon.className = 'fa-solid fa-check req-icon';
+      } else {
+        el.classList.remove('pass');
+        icon.className = 'fa-solid fa-xmark req-icon';
+      }
+    }
+
+    function checkStrength(val) {
+      const fill = document.getElementById('strengthFill');
+      const text = document.getElementById('strengthText');
+
+      const hasLen    = val.length >= 8;
+      const hasUpper  = /[A-Z]/.test(val);
+      const hasNumber = /[0-9]/.test(val);
+      const hasSpec   = /[^A-Za-z0-9]/.test(val);
+
+      checkReq('req-length', hasLen);
+      checkReq('req-upper',  hasUpper);
+      checkReq('req-number', hasNumber);
+
+      const score = [hasLen, hasUpper, hasNumber, hasSpec].filter(Boolean).length;
+
+      fill.className = 'strength-fill';
+      if (!val) { fill.style.width = '0'; text.textContent = ''; return; }
+      if (score <= 2) {
+        fill.classList.add('weak');
+        text.textContent = 'Weak password';
+        text.style.color = 'var(--red-400)';
+      } else if (score === 3) {
+        fill.classList.add('medium');
+        text.textContent = 'Moderate password';
+        text.style.color = 'var(--amber-400)';
+      } else {
+        fill.classList.add('strong');
+        text.textContent = 'Strong password ✓';
+        text.style.color = 'var(--emerald-400)';
+      }
+    }
+
+    function checkMatch() {
+      const p1  = document.getElementById('password').value;
+      const p2  = document.getElementById('confirm_password').value;
+      const msg = document.getElementById('matchMsg');
+      if (!p2) { msg.textContent = ''; return; }
+      if (p1 === p2) {
+        msg.innerHTML = '<span style="color:var(--emerald-400)"><i class="fa-solid fa-check"></i> Passwords match</span>';
+      } else {
+        msg.innerHTML = '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Passwords do not match</span>';
+      }
+    }
+
+    /* Submit validation */
+    document.getElementById('registerForm').addEventListener('submit', function(e) {
+      const username = document.getElementById('username').value.trim();
+      const email    = document.getElementById('email').value.trim();
+      const p1       = document.getElementById('password').value;
+      const p2       = document.getElementById('confirm_password').value;
+
+      if (username.length < 3 || /\s/.test(username)) {
+        e.preventDefault();
+        document.getElementById('usernameMsg').innerHTML =
+          '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Fix username first</span>';
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        e.preventDefault();
+        document.getElementById('emailMsg').innerHTML =
+          '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Enter a valid email</span>';
+        return;
+      }
+
+      if (p1.length < 8) {
+        e.preventDefault();
+        return;
+      }
+
+      if (p1 !== p2) {
+        e.preventDefault();
+        document.getElementById('matchMsg').innerHTML =
+          '<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Passwords do not match</span>';
+        return;
+      }
+
+      /* All good — show loading state */
+      document.getElementById('btnText').style.display    = 'none';
+      document.getElementById('btnLoading').style.display = 'inline';
+      document.getElementById('registerBtn').disabled     = true;
+    });
+  </script>
+</body>
+</html>

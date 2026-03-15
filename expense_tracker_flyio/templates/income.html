@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Income — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}" />
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="brand-icon">💰</div><div class="brand-name">Expense<span>Tracker</span></div></div>
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+    <a href="{{ url_for('expenses') }}"  class="nav-item"><i class="fa-solid fa-receipt"></i><span>Expenses</span></a>
+    <a href="{{ url_for('income') }}"    class="nav-item active"><i class="fa-solid fa-wallet"></i><span>Income</span></a>
+    <a href="{{ url_for('budgets') }}"   class="nav-item"><i class="fa-solid fa-chart-pie"></i><span>Budgets</span></a>
+    <a href="{{ url_for('reports') }}"   class="nav-item"><i class="fa-solid fa-chart-line"></i><span>Reports</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}" class="nav-item"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"  class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+    <div class="topbar-title"><h2>Income</h2><span class="topbar-date">Track your earnings</span></div>
+    <div class="topbar-actions">
+      <select class="filter-select" id="monthFilter" onchange="applyFilter()">
+        {% for m,name in [(1,'January'),(2,'February'),(3,'March'),(4,'April'),(5,'May'),(6,'June'),(7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December')] %}
+        <option value="{{ m }}" {% if m==current_month %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <select class="filter-select" id="yearFilter" onchange="applyFilter()">
+        {% for y in years %}<option value="{{ y }}" {% if y==current_year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <div class="user-badge">{{ session.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category=='success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category=='success' else 'circle-exclamation' }}"></i>
+          {{ message }}<button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+    <!-- Summary strip -->
+    <div class="page-summary-strip">
+      <div class="strip-item"><span class="strip-label">Total Income</span><span class="strip-value emerald">₹{{ "%.2f"|format(total) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Entries</span><span class="strip-value">{{ incomes|length }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Avg per Entry</span><span class="strip-value">₹{{ "%.2f"|format(total / incomes|length if incomes|length > 0 else 0) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Highest Entry</span><span class="strip-value blue">₹{{ "%.2f"|format(incomes|map(attribute='amount')|max if incomes else 0) }}</span></div>
+    </div>
+
+    <div class="income-grid">
+      <!-- Income list -->
+      <div class="page-card">
+        <div class="table-wrap">
+          <table class="tx-table full-table">
+            <thead>
+              <tr><th>#</th><th>Description</th><th>Source</th><th>Date</th><th>Notes</th><th>Amount</th><th></th></tr>
+            </thead>
+            <tbody>
+              {% for i in incomes %}
+              <tr class="tx-row">
+                <td class="row-num">{{ loop.index }}</td>
+                <td><div class="tx-desc"><span class="cat-dot" style="background:var(--emerald-500)"></span>{{ i.description }}</div></td>
+                <td><span class="income-badge"><i class="fa-solid fa-circle-dot" style="font-size:0.6rem"></i>{{ i.category }}</span></td>
+                <td class="tx-date">{{ i.date.strftime('%d %b %Y') }}</td>
+                <td class="tx-notes">{{ i.notes or '—' }}</td>
+                <td class="tx-amount tx-amount-income">₹{{ "%.2f"|format(i.amount) }}</td>
+                <td class="tx-actions">
+                  <form method="POST" action="{{ url_for('income', month=current_month, year=current_year) }}" style="display:inline">
+                    <input type="hidden" name="action"    value="delete" />
+                    <input type="hidden" name="income_id" value="{{ i.id }}" />
+                    <button type="submit" class="icon-btn delete-btn" onclick="return confirm('Delete this income entry?')"><i class="fa-solid fa-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="7" class="empty-row">
+                <i class="fa-solid fa-wallet" style="font-size:2rem;opacity:0.2;display:block;margin-bottom:0.75rem"></i>
+                No income recorded this month.
+              </td></tr>
+              {% endfor %}
+            </tbody>
+            {% if incomes %}
+            <tfoot>
+              <tr class="total-row">
+                <td colspan="5" style="text-align:right;font-weight:600;color:var(--slate-300)">Total</td>
+                <td class="tx-amount tx-amount-income" style="font-size:1rem">₹{{ "%.2f"|format(total) }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+            {% endif %}
+          </table>
+        </div>
+      </div>
+
+      <!-- Add income form -->
+      <div class="add-form-card">
+        <h3><i class="fa-solid fa-plus" style="color:var(--emerald-400);margin-right:8px"></i>Add Income</h3>
+        <form method="POST" action="{{ url_for('income', month=current_month, year=current_year) }}" class="modal-form">
+          <input type="hidden" name="action" value="add" />
+          <div class="field-group">
+            <label class="field-label">Description</label>
+            <div class="field-input-wrap">
+              <input class="field-input" type="text" name="description" placeholder="e.g. Monthly salary" required />
+              <i class="fa-solid fa-pen field-icon"></i>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Amount (₹)</label>
+            <div class="field-input-wrap">
+              <input class="field-input" type="number" name="amount" step="0.01" min="0.01" placeholder="0.00" required />
+              <i class="fa-solid fa-indian-rupee-sign field-icon"></i>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Source</label>
+            <div class="field-input-wrap">
+              <select class="field-input" name="category">
+                {% for cat in income_categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+              </select>
+              <i class="fa-solid fa-briefcase field-icon"></i>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Date</label>
+            <div class="field-input-wrap">
+              <input class="field-input" type="date" name="date" id="incomeDate" required />
+              <i class="fa-solid fa-calendar field-icon"></i>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Notes <span style="color:var(--slate-400);font-weight:400">(optional)</span></label>
+            <div class="field-input-wrap">
+              <input class="field-input" type="text" name="notes" placeholder="Any details…" />
+              <i class="fa-solid fa-note-sticky field-icon"></i>
+            </div>
+          </div>
+          <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,var(--emerald-500),#059669)">
+            <i class="fa-solid fa-plus" style="margin-right:6px"></i>Add Income
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+  function applyFilter(){ const m=document.getElementById('monthFilter').value,y=document.getElementById('yearFilter').value; window.location.href=`{{ url_for('income') }}?month=${m}&year=${y}`; }
+  const id=document.getElementById('incomeDate'); if(id) id.value=new Date().toISOString().split('T')[0];
+</script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item ">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item ">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item active">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item ">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>

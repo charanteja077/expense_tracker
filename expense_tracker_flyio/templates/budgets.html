@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Budgets — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}" />
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="brand-icon">💰</div><div class="brand-name">Expense<span>Tracker</span></div></div>
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+    <a href="{{ url_for('expenses') }}"  class="nav-item"><i class="fa-solid fa-receipt"></i><span>Expenses</span></a>
+    <a href="{{ url_for('income') }}"    class="nav-item"><i class="fa-solid fa-wallet"></i><span>Income</span></a>
+    <a href="{{ url_for('budgets') }}"   class="nav-item active"><i class="fa-solid fa-chart-pie"></i><span>Budgets</span></a>
+    <a href="{{ url_for('reports') }}"   class="nav-item"><i class="fa-solid fa-chart-line"></i><span>Reports</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}" class="nav-item"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"  class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+    <div class="topbar-title"><h2>Budgets</h2><span class="topbar-date">Set monthly spending limits</span></div>
+    <div class="topbar-actions">
+      <select class="filter-select" id="monthFilter" onchange="applyFilter()">
+        {% for m,name in [(1,'January'),(2,'February'),(3,'March'),(4,'April'),(5,'May'),(6,'June'),(7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December')] %}
+        <option value="{{ m }}" {% if m==current_month %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <select class="filter-select" id="yearFilter" onchange="applyFilter()">
+        {% for y in years %}<option value="{{ y }}" {% if y==current_year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <div class="user-badge">{{ session.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category=='success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category=='success' else 'circle-exclamation' }}"></i>
+          {{ message }}<button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+    <!-- Summary strip -->
+    {% set total_limit = budgets|sum(attribute='limit') %}
+    {% set total_spent = budgets|sum(attribute='spent') %}
+    <div class="page-summary-strip">
+      <div class="strip-item"><span class="strip-label">Total Budget</span><span class="strip-value blue">₹{{ "%.2f"|format(total_limit) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Total Spent</span><span class="strip-value red">₹{{ "%.2f"|format(total_spent) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Remaining</span><span class="strip-value emerald">₹{{ "%.2f"|format(total_limit - total_spent) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Categories Set</span><span class="strip-value">{{ budgets|length }}</span></div>
+    </div>
+
+    <div class="budgets-grid">
+      <!-- Budget cards list -->
+      <div>
+        {% if budgets %}
+          {% for b in budgets %}
+          <div class="budget-full-item">
+            <div class="budget-full-header">
+              <div class="budget-full-left">
+                <span class="cat-dot" style="background:{{ category_colors.get(b.category,'#94a3b8') }};width:12px;height:12px"></span>
+                <div>
+                  <div class="budget-full-name">{{ b.category }}</div>
+                  <div class="budget-full-limit">Limit: ₹{{ "%.2f"|format(b.limit) }}</div>
+                </div>
+              </div>
+              <div class="budget-full-right">
+                <div class="budget-full-spent">₹{{ "%.2f"|format(b.spent) }}</div>
+                <div class="budget-full-remaining {{ 'over' if b.remaining < 0 else '' }}">
+                  {% if b.remaining >= 0 %}₹{{ "%.2f"|format(b.remaining) }} left{% else %}₹{{ "%.2f"|format(b.remaining|abs) }} over{% endif %}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+              <div class="progress-bar" style="flex:1">
+                <div class="progress-fill {{ 'over' if b.pct>=100 else 'warn' if b.pct>=80 else '' }}"
+                     style="width:{{ [b.pct,100]|min }}%"></div>
+              </div>
+              <span class="budget-pct-badge {{ 'over' if b.pct>=100 else 'warn' if b.pct>=80 else '' }}">{{ b.pct }}%</span>
+            </div>
+
+            <!-- Alert messages -->
+            {% if b.pct >= 100 %}
+            <div style="font-size:0.78rem;color:var(--red-400);display:flex;align-items:center;gap:6px;margin-top:4px">
+              <i class="fa-solid fa-triangle-exclamation"></i> Budget exceeded!
+            </div>
+            {% elif b.pct >= 80 %}
+            <div style="font-size:0.78rem;color:var(--amber-400);display:flex;align-items:center;gap:6px;margin-top:4px">
+              <i class="fa-solid fa-bell"></i> Approaching limit — {{ 100 - b.pct }}% remaining
+            </div>
+            {% endif %}
+
+            <!-- Delete -->
+            <form method="POST" action="{{ url_for('budgets', month=current_month, year=current_year) }}" style="margin-top:8px;text-align:right">
+              <input type="hidden" name="action"    value="delete" />
+              <input type="hidden" name="budget_id" value="{{ b.id }}" />
+              <button type="submit" class="icon-btn delete-btn" onclick="return confirm('Remove this budget?')" style="margin-left:auto">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </form>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="page-card">
+            <div class="empty-page">
+              <i class="fa-solid fa-chart-pie"></i>
+              <h3>No budgets set</h3>
+              <p>Set category budgets to track your spending limits and get alerts.</p>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Set budget form -->
+      <div class="budget-set-card">
+        <h3><i class="fa-solid fa-bullseye" style="color:var(--emerald-400);margin-right:8px"></i>Set Budget</h3>
+        <p>Set or update a monthly spending limit for a category.</p>
+        <form method="POST" action="{{ url_for('budgets', month=current_month, year=current_year) }}" class="modal-form">
+          <input type="hidden" name="action" value="set" />
+          <div class="field-group">
+            <label class="field-label">Category</label>
+            <div class="field-input-wrap">
+              <select class="field-input" name="category" required>
+                <option value="" disabled selected>Select category</option>
+                {% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+              </select>
+              <i class="fa-solid fa-tag field-icon"></i>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Monthly Limit (₹)</label>
+            <div class="field-input-wrap">
+              <input class="field-input" type="number" name="amount" step="0.01" min="1" placeholder="e.g. 5000" required />
+              <i class="fa-solid fa-indian-rupee-sign field-icon"></i>
+            </div>
+          </div>
+          <div class="alert alert-info" style="margin-bottom:1rem">
+            <i class="fa-solid fa-circle-info"></i>
+            <span style="font-size:0.82rem">If a budget already exists for this category, it will be updated.</span>
+          </div>
+          <button type="submit" class="btn-primary">
+            <i class="fa-solid fa-bullseye" style="margin-right:6px"></i>Set Budget
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+  function applyFilter(){ const m=document.getElementById('monthFilter').value,y=document.getElementById('yearFilter').value; window.location.href=`{{ url_for('budgets') }}?month=${m}&year=${y}`; }
+  document.querySelectorAll('.progress-fill').forEach(bar => {
+    const t=bar.style.width; bar.style.width='0%';
+    requestAnimationFrame(()=>{ setTimeout(()=>{ bar.style.width=t; }, 100); });
+  });
+</script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item ">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item ">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item ">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item active">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item ">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>

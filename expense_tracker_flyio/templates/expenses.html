@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expenses — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}" />
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="brand-icon">💰</div><div class="brand-name">Expense<span>Tracker</span></div></div>
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+    <a href="{{ url_for('expenses') }}"  class="nav-item active"><i class="fa-solid fa-receipt"></i><span>Expenses</span></a>
+    <a href="{{ url_for('income') }}"    class="nav-item"><i class="fa-solid fa-wallet"></i><span>Income</span></a>
+    <a href="{{ url_for('budgets') }}"   class="nav-item"><i class="fa-solid fa-chart-pie"></i><span>Budgets</span></a>
+    <a href="{{ url_for('reports') }}"   class="nav-item"><i class="fa-solid fa-chart-line"></i><span>Reports</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}" class="nav-item"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"  class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+    <div class="topbar-title"><h2>Expenses</h2><span class="topbar-date">Manage your spending</span></div>
+    <div class="topbar-actions">
+      <select class="filter-select" id="monthFilter" onchange="applyFilter()">
+        {% for m,name in [(1,'January'),(2,'February'),(3,'March'),(4,'April'),(5,'May'),(6,'June'),(7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December')] %}
+        <option value="{{ m }}" {% if m==current_month %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <select class="filter-select" id="yearFilter" onchange="applyFilter()">
+        {% for y in years %}<option value="{{ y }}" {% if y==current_year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <button class="btn-add" onclick="openModal('addExpenseModal')"><i class="fa-solid fa-plus"></i> Add Expense</button>
+      <div class="export-wrap">
+        <button class="btn-export" onclick="toggleExport()"><i class="fa-solid fa-download"></i></button>
+        <div class="export-dropdown" id="exportDropdown">
+          <a href="{{ url_for('export_data', fmt='pdf',   month=current_month, year=current_year) }}"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
+          <a href="{{ url_for('export_data', fmt='excel', month=current_month, year=current_year) }}"><i class="fa-solid fa-file-excel"></i> Export Excel</a>
+        </div>
+      </div>
+      <div class="user-badge">{{ session.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category=='success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category=='success' else 'circle-exclamation' }}"></i>
+          {{ message }}<button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+    <!-- Summary strip -->
+    <div class="page-summary-strip">
+      <div class="strip-item"><span class="strip-label">Total Spent</span><span class="strip-value red">₹{{ "%.2f"|format(total) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Transactions</span><span class="strip-value">{{ expenses|length }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Avg per Transaction</span><span class="strip-value">₹{{ "%.2f"|format(total / expenses|length if expenses|length > 0 else 0) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Top Category</span><span class="strip-value emerald">{{ top_category or '—' }}</span></div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters-row">
+      <form method="GET" action="{{ url_for('expenses') }}" class="filter-form" id="filterForm">
+        <input type="hidden" name="month" value="{{ current_month }}" />
+        <input type="hidden" name="year"  value="{{ current_year }}"  />
+        <div class="search-wrap-lg">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" name="search" value="{{ search }}" placeholder="Search descriptions…" />
+        </div>
+        <select class="filter-select" name="category" onchange="this.form.submit()">
+          <option value="">All Categories</option>
+          {% for cat in categories %}<option value="{{ cat }}" {% if cat==selected_cat %}selected{% endif %}>{{ cat }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn-filter"><i class="fa-solid fa-filter"></i> Filter</button>
+        {% if search or selected_cat %}
+        <a href="{{ url_for('expenses', month=current_month, year=current_year) }}" class="btn-clear-filter"><i class="fa-solid fa-xmark"></i> Clear</a>
+        {% endif %}
+      </form>
+    </div>
+
+    <!-- Table -->
+    <div class="page-card">
+      <div class="table-wrap">
+        <table class="tx-table full-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Description</th><th>Category</th><th>Date</th><th>Notes</th><th>Amount</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in expenses %}
+            <tr class="tx-row">
+              <td class="row-num">{{ loop.index }}</td>
+              <td><div class="tx-desc"><span class="cat-dot" style="background:{{ category_colors.get(e.category,'#94a3b8') }}"></span>{{ e.description }}</div></td>
+              <td><span class="cat-badge">{{ e.category }}</span></td>
+              <td class="tx-date">{{ e.date.strftime('%d %b %Y') }}</td>
+              <td class="tx-notes">{{ e.notes or '—' }}</td>
+              <td class="tx-amount">₹{{ "%.2f"|format(e.amount) }}</td>
+              <td class="tx-actions">
+                <button class="icon-btn edit-btn" onclick="editExpense({{ e.id }},'{{ e.description|replace("'","\\'") }}',{{ e.amount }},'{{ e.category }}','{{ e.date.strftime('%Y-%m-%d') }}','{{ (e.notes or '')|replace("'","\\'") }}')"><i class="fa-solid fa-pen"></i></button>
+                <button class="icon-btn delete-btn" onclick="deleteExpense({{ e.id }})"><i class="fa-solid fa-trash"></i></button>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty-row">
+              <i class="fa-solid fa-receipt" style="font-size:2rem;opacity:0.2;display:block;margin-bottom:0.75rem"></i>
+              No expenses found. <button class="text-link-btn" onclick="openModal('addExpenseModal')">Add your first one!</button>
+            </td></tr>
+            {% endfor %}
+          </tbody>
+          {% if expenses %}
+          <tfoot>
+            <tr class="total-row">
+              <td colspan="5" style="text-align:right;font-weight:600;color:var(--slate-300)">Total</td>
+              <td class="tx-amount" style="font-size:1rem">₹{{ "%.2f"|format(total) }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal-overlay" id="addExpenseModal" onclick="closeOnOverlay(event,'addExpenseModal')">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Expense</h3><button class="modal-close" onclick="closeModal('addExpenseModal')">×</button></div>
+    <form method="POST" action="{{ url_for('add_expense') }}" class="modal-form">
+      <div class="field-group"><label class="field-label">Description</label><div class="field-input-wrap"><input class="field-input" type="text" name="description" placeholder="e.g. Grocery shopping" required /><i class="fa-solid fa-pen field-icon"></i></div></div>
+      <div class="modal-row">
+        <div class="field-group"><label class="field-label">Amount (₹)</label><div class="field-input-wrap"><input class="field-input" type="number" name="amount" step="0.01" min="0.01" placeholder="0.00" required /><i class="fa-solid fa-indian-rupee-sign field-icon"></i></div></div>
+        <div class="field-group"><label class="field-label">Date</label><div class="field-input-wrap"><input class="field-input" type="date" name="date" id="expenseDate" required /><i class="fa-solid fa-calendar field-icon"></i></div></div>
+      </div>
+      <div class="field-group"><label class="field-label">Category</label><div class="field-input-wrap"><select class="field-input" name="category" required><option value="" disabled selected>Select category</option>{% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}</select><i class="fa-solid fa-tag field-icon"></i></div></div>
+      <div class="field-group"><label class="field-label">Notes <span style="color:var(--slate-400);font-weight:400">(optional)</span></label><div class="field-input-wrap"><input class="field-input" type="text" name="notes" placeholder="Any extra details…" /><i class="fa-solid fa-note-sticky field-icon"></i></div></div>
+      <button type="submit" class="btn-primary"><i class="fa-solid fa-plus" style="margin-right:6px"></i>Add Expense</button>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editExpenseModal" onclick="closeOnOverlay(event,'editExpenseModal')">
+  <div class="modal">
+    <div class="modal-header"><h3>Edit Expense</h3><button class="modal-close" onclick="closeModal('editExpenseModal')">×</button></div>
+    <form method="POST" action="{{ url_for('edit_expense') }}" class="modal-form">
+      <input type="hidden" name="expense_id" id="editExpenseId" />
+      <div class="field-group"><label class="field-label">Description</label><div class="field-input-wrap"><input class="field-input" type="text" name="description" id="editDesc" required /><i class="fa-solid fa-pen field-icon"></i></div></div>
+      <div class="modal-row">
+        <div class="field-group"><label class="field-label">Amount (₹)</label><div class="field-input-wrap"><input class="field-input" type="number" name="amount" id="editAmount" step="0.01" required /><i class="fa-solid fa-indian-rupee-sign field-icon"></i></div></div>
+        <div class="field-group"><label class="field-label">Date</label><div class="field-input-wrap"><input class="field-input" type="date" name="date" id="editDate" required /><i class="fa-solid fa-calendar field-icon"></i></div></div>
+      </div>
+      <div class="field-group"><label class="field-label">Category</label><div class="field-input-wrap"><select class="field-input" name="category" id="editCategory" required>{% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}</select><i class="fa-solid fa-tag field-icon"></i></div></div>
+      <div class="field-group"><label class="field-label">Notes</label><div class="field-input-wrap"><input class="field-input" type="text" name="notes" id="editNotes" /><i class="fa-solid fa-note-sticky field-icon"></i></div></div>
+      <button type="submit" class="btn-primary"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save Changes</button>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Modal -->
+<div class="modal-overlay" id="deleteModal" onclick="closeOnOverlay(event,'deleteModal')">
+  <div class="modal modal-sm">
+    <div class="modal-header"><h3>Delete Expense</h3><button class="modal-close" onclick="closeModal('deleteModal')">×</button></div>
+    <p style="color:var(--slate-300);margin-bottom:1.5rem;font-size:0.9rem">Are you sure? This cannot be undone.</p>
+    <form method="POST" action="{{ url_for('delete_expense') }}">
+      <input type="hidden" name="expense_id" id="deleteExpenseId" />
+      <div style="display:flex;gap:12px">
+        <button type="button" class="btn-ghost" style="flex:1;margin:0" onclick="closeModal('deleteModal')">Cancel</button>
+        <button type="submit" class="btn-primary" style="flex:1;background:linear-gradient(135deg,#f87171,#ef4444);box-shadow:0 4px 20px rgba(248,113,113,0.3)"><i class="fa-solid fa-trash" style="margin-right:6px"></i>Delete</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+  function toggleExport(){ document.getElementById('exportDropdown').classList.toggle('open'); }
+  document.addEventListener('click', e => { const w=document.querySelector('.export-wrap'); if(w&&!w.contains(e.target)) document.getElementById('exportDropdown').classList.remove('open'); });
+  function applyFilter(){ const m=document.getElementById('monthFilter').value,y=document.getElementById('yearFilter').value,s=new URLSearchParams(window.location.search); s.set('month',m);s.set('year',y);window.location.search=s.toString(); }
+  function openModal(id){ document.getElementById(id).classList.add('open'); document.body.style.overflow='hidden'; }
+  function closeModal(id){ document.getElementById(id).classList.remove('open'); document.body.style.overflow=''; }
+  function closeOnOverlay(e,id){ if(e.target===e.currentTarget) closeModal(id); }
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') ['addExpenseModal','editExpenseModal','deleteModal'].forEach(closeModal); });
+  const di=document.getElementById('expenseDate'); if(di) di.value=new Date().toISOString().split('T')[0];
+  function editExpense(id,desc,amount,category,date,notes){ document.getElementById('editExpenseId').value=id; document.getElementById('editDesc').value=desc; document.getElementById('editAmount').value=amount; document.getElementById('editCategory').value=category; document.getElementById('editDate').value=date; document.getElementById('editNotes').value=notes; openModal('editExpenseModal'); }
+  function deleteExpense(id){ document.getElementById('deleteExpenseId').value=id; openModal('deleteModal'); }
+</script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item ">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item active">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item ">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item ">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>

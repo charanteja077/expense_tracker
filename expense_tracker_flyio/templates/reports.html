@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="brand-icon">💰</div><div class="brand-name">Expense<span>Tracker</span></div></div>
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+    <a href="{{ url_for('expenses') }}"  class="nav-item"><i class="fa-solid fa-receipt"></i><span>Expenses</span></a>
+    <a href="{{ url_for('income') }}"    class="nav-item"><i class="fa-solid fa-wallet"></i><span>Income</span></a>
+    <a href="{{ url_for('budgets') }}"   class="nav-item"><i class="fa-solid fa-chart-pie"></i><span>Budgets</span></a>
+    <a href="{{ url_for('reports') }}"   class="nav-item active"><i class="fa-solid fa-chart-line"></i><span>Reports</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}" class="nav-item"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"  class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="main-wrap">
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+    <div class="topbar-title"><h2>Reports</h2><span class="topbar-date">Annual financial overview</span></div>
+    <div class="topbar-actions">
+      <div class="export-wrap">
+        <button class="btn-export" onclick="toggleExport()"><i class="fa-solid fa-download"></i></button>
+        <div class="export-dropdown" id="exportDropdown">
+          <a href="{{ url_for('export_data', fmt='pdf',   month=current_month, year=current_year) }}"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
+          <a href="{{ url_for('export_data', fmt='excel', month=current_month, year=current_year) }}"><i class="fa-solid fa-file-excel"></i> Export Excel</a>
+        </div>
+      </div>
+      <div class="user-badge">{{ session.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category=='success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category=='success' else 'circle-exclamation' }}"></i>
+          {{ message }}<button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+    <!-- Year filter -->
+    <div class="year-filter-row">
+      <label>Year:</label>
+      {% for y in years %}
+      <a href="{{ url_for('reports', year=y) }}"
+         class="btn-filter {% if y==current_year %}active-year{% endif %}"
+         style="{% if y==current_year %}background:rgba(16,185,129,0.2);border-color:var(--emerald-500);{% endif %}text-decoration:none;padding:7px 16px">
+        {{ y }}
+      </a>
+      {% endfor %}
+    </div>
+
+    <!-- Annual summary strip -->
+    {% set ann_income  = monthly|sum(attribute='income') %}
+    {% set ann_expense = monthly|sum(attribute='expenses') %}
+    <div class="page-summary-strip">
+      <div class="strip-item"><span class="strip-label">Annual Income</span><span class="strip-value emerald">₹{{ "%.2f"|format(ann_income) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Annual Expenses</span><span class="strip-value red">₹{{ "%.2f"|format(ann_expense) }}</span></div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Net Savings</span>
+        <span class="strip-value {{ 'emerald' if ann_income >= ann_expense else 'red' }}">₹{{ "%.2f"|format(ann_income - ann_expense) }}</span>
+      </div>
+      <div class="strip-divider"></div>
+      <div class="strip-item"><span class="strip-label">Savings Rate</span>
+        <span class="strip-value blue">{{ "%.1f"|format((ann_income - ann_expense) / ann_income * 100 if ann_income else 0) }}%</span>
+      </div>
+    </div>
+
+    <!-- Bar chart + Category breakdown -->
+    <div class="reports-grid">
+      <!-- Monthly bar chart -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><h3 class="chart-title">Monthly Overview — {{ current_year }}</h3><p class="chart-sub">Income vs Expenses each month</p></div>
+        </div>
+        <div class="chart-wrap" style="height:260px">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Category breakdown -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div><h3 class="chart-title">Top Categories</h3><p class="chart-sub">Annual spending breakdown</p></div>
+        </div>
+        {% set max_cat = cat_rows[0][1] if cat_rows else 1 %}
+        <div style="padding-top:0.5rem">
+          {% for cat, amount in cat_rows %}
+          <div class="cat-rank-item">
+            <span class="cat-rank-num">{{ loop.index }}</span>
+            <div class="cat-rank-bar-wrap">
+              <div class="cat-rank-label">
+                <span style="display:flex;align-items:center;gap:7px">
+                  <span class="cat-dot" style="background:{{ category_colors.get(cat,'#94a3b8') }}"></span>
+                  {{ cat }}
+                </span>
+                <span class="cat-rank-amount">₹{{ "%.2f"|format(amount) }}</span>
+              </div>
+              <div class="cat-rank-bar">
+                <div class="cat-rank-fill" style="width:{{ (amount/max_cat*100)|round }}%;background:{{ category_colors.get(cat,'#94a3b8') }}"></div>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="empty-page" style="padding:2rem 0"><i class="fa-solid fa-chart-bar"></i><p>No data for {{ current_year }}</p></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Monthly breakdown table -->
+    <div class="month-table-card">
+      <div class="chart-header" style="padding:1.25rem 1.25rem 0">
+        <div><h3 class="chart-title">Month-by-Month Breakdown</h3><p class="chart-sub">Detailed {{ current_year }} financial summary</p></div>
+      </div>
+      <div class="table-wrap">
+        <table class="tx-table month-table full-table">
+          <thead>
+            <tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net Balance</th><th>Savings Rate</th></tr>
+          </thead>
+          <tbody>
+            {% for row in monthly %}
+            {% set has_data = row.income > 0 or row.expenses > 0 %}
+            <tr class="tx-row {{ 'current-row' if loop.index == current_month else '' }}">
+              <td style="font-weight:600;color:var(--slate-200)">
+                {{ month_names[loop.index0] }}
+                {% if loop.index == current_month %}<span style="font-size:0.7rem;color:var(--emerald-400);margin-left:6px">● current</span>{% endif %}
+              </td>
+              <td class="income-col">{% if row.income > 0 %}₹{{ "%.2f"|format(row.income) }}{% else %}<span style="color:var(--slate-400)">—</span>{% endif %}</td>
+              <td class="expense-col">{% if row.expenses > 0 %}₹{{ "%.2f"|format(row.expenses) }}{% else %}<span style="color:var(--slate-400)">—</span>{% endif %}</td>
+              <td class="{{ 'balance-pos' if row.balance >= 0 else 'balance-neg' }}">
+                {% if has_data %}₹{{ "%.2f"|format(row.balance) }}{% else %}<span style="color:var(--slate-400)">—</span>{% endif %}
+              </td>
+              <td>
+                {% if row.income > 0 %}
+                  {% set rate = ((row.income - row.expenses) / row.income * 100) %}
+                  <span class="{{ 'balance-pos' if rate >= 0 else 'balance-neg' }}">{{ "%.1f"|format(rate) }}%</span>
+                {% else %}<span style="color:var(--slate-400)">—</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td style="font-weight:700;color:var(--slate-200)">Annual Total</td>
+              <td class="income-col"  style="font-weight:700">₹{{ "%.2f"|format(ann_income) }}</td>
+              <td class="expense-col" style="font-weight:700">₹{{ "%.2f"|format(ann_expense) }}</td>
+              <td class="{{ 'balance-pos' if ann_income >= ann_expense else 'balance-neg' }}" style="font-weight:700">₹{{ "%.2f"|format(ann_income - ann_expense) }}</td>
+              <td class="{{ 'balance-pos' if ann_income >= ann_expense else 'balance-neg' }}" style="font-weight:700">{{ "%.1f"|format((ann_income - ann_expense) / ann_income * 100 if ann_income else 0) }}%</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+  function toggleExport(){ document.getElementById('exportDropdown').classList.toggle('open'); }
+  document.addEventListener('click', e => { const w=document.querySelector('.export-wrap'); if(w&&!w.contains(e.target)) document.getElementById('exportDropdown').classList.remove('open'); });
+
+  // Data from Flask
+  const monthNames = {{ month_names | tojson }};
+  const incomeData  = {{ monthly | map(attribute='income')   | list | tojson }};
+  const expenseData = {{ monthly | map(attribute='expenses') | list | tojson }};
+
+  Chart.defaults.color = '#94a3b8';
+  Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+
+  const ctx = document.getElementById('monthlyChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: monthNames,
+      datasets: [
+        {
+          label: 'Income (₹)',
+          data: incomeData,
+          backgroundColor: 'rgba(16,185,129,0.7)',
+          borderColor: '#10b981',
+          borderWidth: 1.5,
+          borderRadius: 6,
+          borderSkipped: false,
+        },
+        {
+          label: 'Expenses (₹)',
+          data: expenseData,
+          backgroundColor: 'rgba(248,113,113,0.7)',
+          borderColor: '#f87171',
+          borderWidth: 1.5,
+          borderRadius: 6,
+          borderSkipped: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          display: true,
+          labels: { usePointStyle: true, pointStyle: 'circle', padding: 20 }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(10,22,40,0.95)',
+          borderColor: 'rgba(52,211,153,0.3)',
+          borderWidth: 1, padding: 12,
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ₹${ctx.parsed.y.toLocaleString('en-IN', {minimumFractionDigits:2})}` }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(52,211,153,0.05)' } },
+        y: {
+          grid: { color: 'rgba(52,211,153,0.05)' },
+          beginAtZero: true,
+          ticks: {
+            callback: v => '₹' + v.toLocaleString('en-IN'),
+            maxTicksLimit: 6
+          }
+        }
+      }
+    }
+  });
+
+  // Animate category bars
+  document.querySelectorAll('.cat-rank-fill').forEach(bar => {
+    const t=bar.style.width; bar.style.width='0%';
+    requestAnimationFrame(()=>{ setTimeout(()=>{ bar.style.width=t; },150); });
+  });
+</script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item ">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item ">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item ">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item active">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item ">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>

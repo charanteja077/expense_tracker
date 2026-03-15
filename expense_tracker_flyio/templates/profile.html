@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile & Settings — Expense Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}" />
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="brand-icon">💰</div><div class="brand-name">Expense<span>Tracker</span></div></div>
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard') }}" class="nav-item"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+    <a href="{{ url_for('expenses') }}"  class="nav-item"><i class="fa-solid fa-receipt"></i><span>Expenses</span></a>
+    <a href="{{ url_for('income') }}"    class="nav-item"><i class="fa-solid fa-wallet"></i><span>Income</span></a>
+    <a href="{{ url_for('budgets') }}"   class="nav-item"><i class="fa-solid fa-chart-pie"></i><span>Budgets</span></a>
+    <a href="{{ url_for('reports') }}"   class="nav-item"><i class="fa-solid fa-chart-line"></i><span>Reports</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="{{ url_for('profile') }}"  class="nav-item active"><i class="fa-solid fa-user-gear"></i><span>Profile</span></a>
+    <a href="{{ url_for('logout') }}"   class="nav-item nav-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span></a>
+  </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<div class="main-wrap">
+  <!-- Topbar -->
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+    <div class="topbar-title"><h2>Profile & Settings</h2><span class="topbar-date">Manage your account</span></div>
+    <div class="topbar-actions">
+      <div class="user-badge">{{ user.username[0]|upper }}</div>
+    </div>
+  </header>
+
+  <!-- Flash messages -->
+  <div class="flash-zone">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category=='success' else 'error' }}">
+          <i class="fa-solid fa-{{ 'circle-check' if category=='success' else 'circle-exclamation' }}"></i>
+          {{ message }}<button class="alert-close" onclick="this.parentElement.remove()">×</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <div class="content">
+
+    <!-- Profile hero -->
+    <div class="profile-hero">
+      <div class="avatar-wrap">
+        <div class="avatar" id="avatarDisplay">{{ user.username[0]|upper }}</div>
+        <button class="avatar-edit-btn" onclick="document.getElementById('avatarColorPicker').click()" title="Change color">
+          <i class="fa-solid fa-palette"></i>
+        </button>
+        <input type="color" id="avatarColorPicker" value="#10b981" style="display:none" onchange="changeAvatarColor(this.value)" />
+      </div>
+      <div class="profile-hero-info">
+        <h1 class="profile-name">{{ user.username }}</h1>
+        <p class="profile-email"><i class="fa-solid fa-envelope" style="margin-right:6px;color:var(--slate-400)"></i>{{ user.email }}</p>
+        <div class="profile-badges">
+          <span class="profile-badge"><i class="fa-solid fa-calendar-days"></i> Joined {{ user.created_at.strftime('%B %Y') if user.created_at else 'Recently' }}</span>
+          <span class="profile-badge emerald"><i class="fa-solid fa-receipt"></i> {{ stats.total_expenses_count }} expenses logged</span>
+          <span class="profile-badge blue"><i class="fa-solid fa-indian-rupee-sign"></i> ₹{{ "%.0f"|format(stats.total_spent) }} total tracked</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab nav -->
+    <div class="profile-tabs">
+      <button class="tab-btn active" onclick="switchTab('info',this)"><i class="fa-solid fa-user"></i> Personal Info</button>
+      <button class="tab-btn" onclick="switchTab('password',this)"><i class="fa-solid fa-lock"></i> Change Password</button>
+      <button class="tab-btn" onclick="switchTab('stats',this)"><i class="fa-solid fa-chart-bar"></i> My Stats</button>
+      <button class="tab-btn" onclick="switchTab('danger',this)"><i class="fa-solid fa-triangle-exclamation"></i> Danger Zone</button>
+    </div>
+
+    <!-- ── Tab: Personal Info ── -->
+    <div class="tab-panel active" id="tab-info">
+      <div class="settings-grid">
+        <div class="settings-card">
+          <div class="settings-card-header">
+            <i class="fa-solid fa-user-pen"></i>
+            <div>
+              <h3>Personal Information</h3>
+              <p>Update your display name and email address</p>
+            </div>
+          </div>
+          <form method="POST" action="{{ url_for('update_profile') }}" class="settings-form">
+            <input type="hidden" name="action" value="update_info" />
+
+            <div class="field-group">
+              <label class="field-label">Username</label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="text" name="username" value="{{ user.username }}"
+                       placeholder="your_username" minlength="3" required />
+                <i class="fa-solid fa-user field-icon"></i>
+              </div>
+              <span class="field-hint">Min 3 characters, no spaces</span>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Email Address</label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="email" name="email" value="{{ user.email }}"
+                       placeholder="you@example.com" required />
+                <i class="fa-solid fa-envelope field-icon"></i>
+              </div>
+              <span class="field-hint">Used for password reset OTPs</span>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Full Name <span class="optional">(optional)</span></label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="text" name="full_name"
+                       value="{{ user.full_name or '' }}" placeholder="Your full name" />
+                <i class="fa-solid fa-id-card field-icon"></i>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Phone Number <span class="optional">(optional)</span></label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="tel" name="phone"
+                       value="{{ user.phone or '' }}" placeholder="+91 XXXXX XXXXX" />
+                <i class="fa-solid fa-phone field-icon"></i>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary settings-btn">
+              <i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save Changes
+            </button>
+          </form>
+        </div>
+
+        <!-- Account summary card -->
+        <div class="settings-card info-card">
+          <div class="settings-card-header">
+            <i class="fa-solid fa-circle-info"></i>
+            <div><h3>Account Details</h3><p>Your account information</p></div>
+          </div>
+          <div class="info-rows">
+            <div class="info-row">
+              <span class="info-label">Account ID</span>
+              <span class="info-value mono">#{{ "%04d"|format(user.id) }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Username</span>
+              <span class="info-value">{{ user.username }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Email</span>
+              <span class="info-value">{{ user.email }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Member Since</span>
+              <span class="info-value">{{ user.created_at.strftime('%d %b %Y') if user.created_at else '—' }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Total Expenses</span>
+              <span class="info-value emerald">{{ stats.total_expenses_count }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Total Spent</span>
+              <span class="info-value red">₹{{ "%.2f"|format(stats.total_spent) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Tab: Change Password ── -->
+    <div class="tab-panel" id="tab-password">
+      <div class="settings-grid single">
+        <div class="settings-card">
+          <div class="settings-card-header">
+            <i class="fa-solid fa-lock"></i>
+            <div><h3>Change Password</h3><p>Update your account password</p></div>
+          </div>
+          <form method="POST" action="{{ url_for('update_profile') }}" class="settings-form" id="pwdForm">
+            <input type="hidden" name="action" value="change_password" />
+
+            <div class="field-group">
+              <label class="field-label">Current Password</label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="password" name="current_password"
+                       id="currentPwd" placeholder="Your current password" required />
+                <i class="fa-solid fa-lock field-icon"></i>
+                <button type="button" class="toggle-password" onclick="togglePwd('currentPwd',this)"><i class="fa-solid fa-eye"></i></button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">New Password</label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="password" name="new_password"
+                       id="newPwd" placeholder="Min 8 characters" required
+                       oninput="checkStrength(this.value)" />
+                <i class="fa-solid fa-lock-open field-icon"></i>
+                <button type="button" class="toggle-password" onclick="togglePwd('newPwd',this)"><i class="fa-solid fa-eye"></i></button>
+              </div>
+              <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+              <div class="strength-text" id="strengthText"></div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Confirm New Password</label>
+              <div class="field-input-wrap">
+                <input class="field-input" type="password" name="confirm_password"
+                       id="confirmPwd" placeholder="Repeat new password" required
+                       oninput="checkMatch()" />
+                <i class="fa-solid fa-lock-open field-icon"></i>
+                <button type="button" class="toggle-password" onclick="togglePwd('confirmPwd',this)"><i class="fa-solid fa-eye"></i></button>
+              </div>
+              <div id="matchMsg" style="font-size:0.78rem;margin-top:5px;min-height:18px"></div>
+            </div>
+
+            <!-- Requirements -->
+            <div class="pwd-requirements">
+              <div id="req-len"    class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i><span>At least 8 characters</span></div>
+              <div id="req-upper"  class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i><span>One uppercase letter</span></div>
+              <div id="req-number" class="req-item"><i class="fa-solid fa-xmark req-icon" style="color:var(--red-400)"></i><span>One number</span></div>
+            </div>
+
+            <button type="submit" class="btn-primary settings-btn" id="pwdSubmitBtn">
+              <i class="fa-solid fa-key" style="margin-right:6px"></i>Update Password
+            </button>
+          </form>
+        </div>
+
+        <!-- Security tips -->
+        <div class="tips-card">
+          <h4><i class="fa-solid fa-shield-halved" style="color:var(--emerald-400);margin-right:8px"></i>Security Tips</h4>
+          <ul class="tips-list">
+            <li>Use at least 12 characters for a stronger password</li>
+            <li>Mix uppercase, lowercase, numbers and symbols</li>
+            <li>Don't reuse passwords from other sites</li>
+            <li>Enable 2FA when available for extra protection</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Tab: My Stats ── -->
+    <div class="tab-panel" id="tab-stats">
+      <div class="stats-grid">
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(248,113,113,0.12);color:var(--red-400)"><i class="fa-solid fa-arrow-trend-down"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">Total Spent (All Time)</span>
+            <span class="stat-value">₹{{ "%.2f"|format(stats.total_spent) }}</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(16,185,129,0.12);color:var(--emerald-400)"><i class="fa-solid fa-arrow-trend-up"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">Total Income (All Time)</span>
+            <span class="stat-value">₹{{ "%.2f"|format(stats.total_income) }}</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(96,165,250,0.12);color:#60a5fa"><i class="fa-solid fa-receipt"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">Total Transactions</span>
+            <span class="stat-value">{{ stats.total_expenses_count }}</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(251,191,36,0.12);color:var(--amber-400)"><i class="fa-solid fa-calendar-check"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">This Month Spent</span>
+            <span class="stat-value">₹{{ "%.2f"|format(stats.this_month_spent) }}</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(167,139,250,0.12);color:#a78bfa"><i class="fa-solid fa-calculator"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">Avg Monthly Spend</span>
+            <span class="stat-value">₹{{ "%.2f"|format(stats.avg_monthly) }}</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon" style="background:rgba(52,211,153,0.12);color:var(--emerald-400)"><i class="fa-solid fa-crown"></i></div>
+          <div class="stat-body">
+            <span class="stat-label">Top Spending Category</span>
+            <span class="stat-value" style="font-size:1rem">{{ stats.top_category or '—' }}</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Category breakdown table -->
+      {% if stats.category_breakdown %}
+      <div class="page-card" style="margin-top:1.25rem">
+        <div class="chart-header" style="padding:1.25rem 1.25rem 0">
+          <div><h3 class="chart-title">All-Time Category Breakdown</h3><p class="chart-sub">Total spending per category</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="tx-table full-table">
+            <thead><tr><th>#</th><th>Category</th><th>Transactions</th><th>Total Spent</th><th>% of Total</th></tr></thead>
+            <tbody>
+              {% for row in stats.category_breakdown %}
+              <tr class="tx-row">
+                <td class="row-num">{{ loop.index }}</td>
+                <td><div class="tx-desc"><span class="cat-dot" style="background:{{ category_colors.get(row.category,'#94a3b8') }}"></span>{{ row.category }}</div></td>
+                <td style="color:var(--slate-300)">{{ row.count }}</td>
+                <td class="tx-amount">₹{{ "%.2f"|format(row.total) }}</td>
+                <td>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <div class="progress-bar" style="width:80px">
+                      <div class="progress-fill" style="width:{{ row.pct }}%"></div>
+                    </div>
+                    <span style="font-size:0.8rem;color:var(--slate-400)">{{ row.pct }}%</span>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── Tab: Danger Zone ── -->
+    <div class="tab-panel" id="tab-danger">
+      <div class="settings-grid single">
+        <div class="danger-card">
+          <div class="danger-section">
+            <div class="danger-info">
+              <h4><i class="fa-solid fa-eraser" style="margin-right:8px"></i>Clear All Expenses</h4>
+              <p>Permanently delete all your expense records. Income and budget data will be kept. This cannot be undone.</p>
+            </div>
+            <form method="POST" action="{{ url_for('update_profile') }}" onsubmit="return confirm('Delete ALL expenses? This cannot be undone.')">
+              <input type="hidden" name="action" value="clear_expenses" />
+              <button type="submit" class="btn-danger">
+                <i class="fa-solid fa-eraser" style="margin-right:6px"></i>Clear Expenses
+              </button>
+            </form>
+          </div>
+
+          <div class="danger-divider"></div>
+
+          <div class="danger-section">
+            <div class="danger-info">
+              <h4><i class="fa-solid fa-trash-can" style="margin-right:8px"></i>Delete Account</h4>
+              <p>Permanently delete your account and all associated data including expenses, income, and budgets. This action is irreversible.</p>
+            </div>
+            <button type="button" class="btn-danger btn-danger-dark" onclick="openModal('deleteAccountModal')">
+              <i class="fa-solid fa-trash-can" style="margin-right:6px"></i>Delete Account
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main-wrap -->
+
+<!-- Delete Account Confirmation Modal -->
+<div class="modal-overlay" id="deleteAccountModal" onclick="closeOnOverlay(event,'deleteAccountModal')">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3 style="color:var(--red-400)"><i class="fa-solid fa-trash-can" style="margin-right:8px"></i>Delete Account</h3>
+      <button class="modal-close" onclick="closeModal('deleteAccountModal')">×</button>
+    </div>
+    <p style="color:var(--slate-300);margin-bottom:1rem;font-size:0.9rem">
+      This will permanently delete your account and <strong style="color:var(--red-400)">all your data</strong>. Type your username to confirm.
+    </p>
+    <form method="POST" action="{{ url_for('update_profile') }}" id="deleteAccountForm">
+      <input type="hidden" name="action" value="delete_account" />
+      <div class="field-group">
+        <label class="field-label">Type <strong style="color:var(--emerald-400)">{{ user.username }}</strong> to confirm</label>
+        <div class="field-input-wrap">
+          <input class="field-input" type="text" id="confirmUsername" placeholder="{{ user.username }}" autocomplete="off" />
+          <i class="fa-solid fa-user field-icon"></i>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:1rem">
+        <button type="button" class="btn-ghost" style="flex:1;margin:0" onclick="closeModal('deleteAccountModal')">Cancel</button>
+        <button type="submit" id="deleteConfirmBtn" class="btn-primary" disabled
+                style="flex:1;background:linear-gradient(135deg,#f87171,#ef4444);box-shadow:0 4px 20px rgba(248,113,113,0.3)">
+          <i class="fa-solid fa-trash-can" style="margin-right:6px"></i>Delete
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  /* ── Sidebar toggle ── */
+  function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+
+  /* ── Modal helpers ── */
+  function openModal(id){ document.getElementById(id).classList.add('open'); document.body.style.overflow='hidden'; }
+  function closeModal(id){ document.getElementById(id).classList.remove('open'); document.body.style.overflow=''; }
+  function closeOnOverlay(e,id){ if(e.target===e.currentTarget) closeModal(id); }
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeModal('deleteAccountModal'); });
+
+  /* ── Tab switching ── */
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + name).classList.add('active');
+  }
+
+  /* ── Avatar color picker ── */
+  function changeAvatarColor(color) {
+    document.getElementById('avatarDisplay').style.background = `linear-gradient(135deg, ${color}, ${color}cc)`;
+    localStorage.setItem('avatarColor', color);
+  }
+
+  // Restore saved avatar color
+  const savedColor = localStorage.getItem('avatarColor');
+  if (savedColor) changeAvatarColor(savedColor);
+
+  /* ── Password show/hide ── */
+  function togglePwd(id, btn) {
+    const input = document.getElementById(id);
+    const icon  = btn.querySelector('i');
+    input.type = input.type === 'password' ? 'text' : 'password';
+    icon.className = input.type === 'password' ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+  }
+
+  /* ── Password strength ── */
+  function checkReq(id, passes) {
+    const el = document.getElementById(id);
+    const icon = el.querySelector('.req-icon');
+    el.classList.toggle('pass', passes);
+    icon.className = passes ? 'fa-solid fa-check req-icon' : 'fa-solid fa-xmark req-icon';
+  }
+
+  function checkStrength(val) {
+    const fill = document.getElementById('strengthFill');
+    const text = document.getElementById('strengthText');
+    const hasLen   = val.length >= 8;
+    const hasUpper = /[A-Z]/.test(val);
+    const hasNum   = /[0-9]/.test(val);
+    const hasSpec  = /[^A-Za-z0-9]/.test(val);
+    checkReq('req-len',    hasLen);
+    checkReq('req-upper',  hasUpper);
+    checkReq('req-number', hasNum);
+    const score = [hasLen, hasUpper, hasNum, hasSpec].filter(Boolean).length;
+    fill.className = 'strength-fill';
+    if (!val) { fill.style.width='0'; text.textContent=''; return; }
+    if (score<=2) { fill.classList.add('weak');   text.textContent='Weak';     text.style.color='var(--red-400)'; }
+    else if(score===3){ fill.classList.add('medium'); text.textContent='Moderate'; text.style.color='var(--amber-400)'; }
+    else { fill.classList.add('strong'); text.textContent='Strong ✓'; text.style.color='var(--emerald-400)'; }
+  }
+
+  function checkMatch() {
+    const p1 = document.getElementById('newPwd').value;
+    const p2 = document.getElementById('confirmPwd').value;
+    const msg = document.getElementById('matchMsg');
+    if (!p2) { msg.textContent=''; return; }
+    if (p1===p2) msg.innerHTML='<span style="color:var(--emerald-400)"><i class="fa-solid fa-check"></i> Passwords match</span>';
+    else         msg.innerHTML='<span style="color:var(--red-400)"><i class="fa-solid fa-xmark"></i> Passwords do not match</span>';
+  }
+
+  document.getElementById('pwdForm').addEventListener('submit', function(e) {
+    const p1 = document.getElementById('newPwd').value;
+    const p2 = document.getElementById('confirmPwd').value;
+    if (p1 !== p2) { e.preventDefault(); return; }
+    document.getElementById('pwdSubmitBtn').disabled = true;
+    document.getElementById('pwdSubmitBtn').innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="margin-right:6px"></i>Updating…';
+  });
+
+  /* ── Delete account confirmation ── */
+  const confirmInput = document.getElementById('confirmUsername');
+  const deleteBtn    = document.getElementById('deleteConfirmBtn');
+  const expectedName = "{{ user.username }}";
+  if (confirmInput) {
+    confirmInput.addEventListener('input', function() {
+      deleteBtn.disabled = this.value.trim() !== expectedName;
+    });
+  }
+
+  /* ── Animate progress bars ── */
+  document.querySelectorAll('.progress-fill').forEach(bar => {
+    const t = bar.style.width; bar.style.width='0%';
+    requestAnimationFrame(()=>{ setTimeout(()=>{ bar.style.width=t; },150); });
+  });
+</script>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <a href="/dashboard" class="mobile-nav-item ">
+      <i class="fa-solid fa-gauge-high"></i>Home
+    </a>
+    <a href="/expenses" class="mobile-nav-item ">
+      <i class="fa-solid fa-receipt"></i>Expenses
+    </a>
+    <a href="/income" class="mobile-nav-item ">
+      <i class="fa-solid fa-wallet"></i>Income
+    </a>
+    <a href="/budgets" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-pie"></i>Budgets
+    </a>
+    <a href="/reports" class="mobile-nav-item ">
+      <i class="fa-solid fa-chart-line"></i>Reports
+    </a>
+    <a href="/profile" class="mobile-nav-item active">
+      <i class="fa-solid fa-user-gear"></i>Profile
+    </a>
+  </div>
+</nav>
+</body>
+</html>
